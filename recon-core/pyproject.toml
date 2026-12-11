@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recon-core"
+version = "0.1.0"
+description = "Matching engines for the ENIL Finance Reco Hub (no web code)"
+requires-python = ">=3.11"
+dependencies = [
+    "polars>=2.0",
+    "fastexcel>=0.21",
+    "pandera[polars]>=0.34",
+    "xlsxwriter>=3.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6", "faker>=30", "openpyxl>=3.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

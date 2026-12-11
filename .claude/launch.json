@@ -1,0 +1,51 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "D:/finance-reco-hub-main/.venv/Scripts/uvicorn.exe",
+      "runtimeArgs": [
+        "--app-dir",
+        "api",
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "api",
+        "--reload-dir",
+        "recon-core/src"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "pnpm@10",
+        "--dir",
+        "web",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "web-vpn",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "pnpm@10",
+        "--dir",
+        "web",
+        "dev",
+        "--host",
+        "10.158.112.109"
+      ],
+      "port": 5173,
+      "url": "http://10.158.112.109:5173"
+    }
+  ]
+}

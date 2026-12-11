@@ -1,0 +1,26 @@
+#!/bin/bash
+#
+# Open an app's database to look around, READ-ONLY (changes are refused, so nothing can bypass
+# the app and its audit log by accident):
+#   ~/apps/db finance-reco-hub
+#   ~/apps/db times-soundvault
+# Inside: \dt lists the tables, \q quits.
+#
+set -euo pipefail
+export PGOPTIONS="-c default_transaction_read_only=on"
+
+case "${1:-}" in
+  finance-reco-hub)
+    exec docker compose -p reco-hub --env-file "$HOME/reco-hub/.env" -f "$HOME/reco-hub/release/deploy/compose.yaml" \
+      exec -e PGOPTIONS db psql -U reco_hub -d reco_hub ;;
+  times-soundvault)
+    source "$HOME/apps/lib.sh"
+    pg_env_from_url "$(soundvault_db_url)"
+    exec psql ;;
+  gaana-analytics)
+    echo "Gaana Analytics has no database: its data is the file ~/apps/gaana-analytics/data/latest-analysis.json"; exit 1 ;;
+  it-helpdesk)
+    echo "IT Helpdesk's database (it_helpdesk) belongs to the helpdesk user; this account may not read it."; exit 1 ;;
+  *)
+    echo "usage: ~/apps/db finance-reco-hub | times-soundvault"; exit 1 ;;
+esac

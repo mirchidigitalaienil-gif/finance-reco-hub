@@ -1,0 +1,68 @@
+#!/bin/bash
+#
+# Nightly backup of every app on this server, one folder per app under ~/apps/backups.
+# Cron runs it at 02:45 (see ~/apps/README.md); run it by hand any time: ~/apps/backup-all
+#
+# Each app gets: its database (custom-format dump, checked with pg_restore --list straight after
+# writing), its files, and its settings (.env, needed to restore: SoundVault's encryption key
+# lives there). Kept 14 days; old copies are pruned only after a good new one exists.
+# One app failing does not stop the others; the exit status says whether all succeeded.
+#
+# IT Helpdesk is not here: its own nightly job (systemd it-helpdesk-backup.timer, 02:30) runs as
+# the helpdesk user and writes to /var/backups/it-helpdesk, which this account may not read.
+#
+set -uo pipefail
+
+APPS="$HOME/apps"
+KEEP_DAYS=14
+STAMP=$(date +%Y%m%d-%H%M%S)
+umask 077
+failed=0
+source "$APPS/lib.sh"
+
+prune() { find "$1" -maxdepth 1 -type f -name "$2" -mtime "+$KEEP_DAYS" -delete; }
+size() { du -h "$1" | cut -f1; }
+
+finance_reco_hub() {
+  # The app's own script; ~/reco-hub/backups points at ~/apps/backups/finance-reco-hub.
+  "$HOME/reco-hub/release/deploy/backup.sh" >/dev/null
+  local dir="$APPS/backups/finance-reco-hub"
+  tar -czf "$dir/reco-hub-settings-$STAMP.tar.gz" -C "$HOME/reco-hub" .env
+  prune "$dir" 'reco-hub-settings-*'
+  echo "database $(size "$(ls -t "$dir"/reco-hub-2*.dump | head -1)"), uploads, settings"
+}
+
+times_soundvault() {
+  local dir="$APPS/backups/times-soundvault"
+  local db="$dir/soundvault-$STAMP.dump"
+  mkdir -p "$dir"
+  (pg_env_from_url "$(soundvault_db_url)"; pg_dump -Fc -f "$db")
+  pg_restore --list "$db" >/dev/null
+  tar -czf "$dir/soundvault-settings-$STAMP.tar.gz" -C "$HOME/times-soundvault" .env.production
+  prune "$dir" 'soundvault-*'
+  echo "database $(size "$db"), settings (the audio itself lives in OneDrive)"
+}
+
+gaana_analytics() {
+  local dir="$APPS/backups/gaana-analytics"
+  local files="$dir/gaana-analytics-files-$STAMP.tar.gz"
+  mkdir -p "$dir"
+  # No database: the saved analysis is a JSON file, plus the uploaded workbooks.
+  tar -czf "$files" -C / var/lib/gaana-analytics opt/gaana-analytics/uploads
+  tar -tzf "$files" >/dev/null
+  tar -czf "$dir/gaana-analytics-settings-$STAMP.tar.gz" -C /opt/gaana-analytics .env
+  prune "$dir" 'gaana-analytics-*'
+  echo "files $(size "$files"), settings"
+}
+
+for app in finance_reco_hub times_soundvault gaana_analytics; do
+  name=${app//_/-}
+  out=$(set -e; "$app" 2>&1)   # set -e here, not in an if: bash ignores it inside conditions
+  if [ $? -eq 0 ]; then
+    echo "$(date -Is) OK   $name: $out"
+  else
+    echo "$(date -Is) FAIL $name: $(echo "$out" | tail -3 | tr '\n' ' ')"
+    failed=1
+  fi
+done
+exit $failed

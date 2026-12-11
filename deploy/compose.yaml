@@ -1,0 +1,63 @@
+# Finance Reco Hub on one server: the app and its own PostgreSQL (see docs/deploy.md).
+# Run from the server: docker compose -p reco-hub --env-file ~/reco-hub/.env -f compose.yaml up -d --build
+name: reco-hub
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reco_hub
+      POSTGRES_USER: reco_hub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in ~/reco-hub/.env}
+      TZ: Asia/Kolkata
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [internal]  # no port on the host: only the app reaches the database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reco_hub -d reco_hub"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: reco-hub:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"  # owns the uploads folder on the host
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://reco_hub:${POSTGRES_PASSWORD}@db:5432/reco_hub
+      SECRET_KEY: ${SECRET_KEY:?set in ~/reco-hub/.env}
+      DATA_DIR: /data
+      WEB_ORIGIN: ${PUBLIC_URL:?set in ~/reco-hub/.env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TZ: Asia/Kolkata
+      HOME: /tmp  # the container is read-only apart from /tmp and /data
+    volumes:
+      - ${UPLOADS_DIR:?set in ~/reco-hub/.env}:/data
+    ports:
+      - "${HTTP_PORT:-8084}:8000"
+    networks: [internal, default]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 4g  # the server is shared with other apps
+    logging: *logging
+
+volumes:
+  db-data:
+
+networks:
+  internal:
+    internal: true

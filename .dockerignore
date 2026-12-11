@@ -1,0 +1,19 @@
+# Only code goes into the image: no secrets, no data, no local builds.
+.git
+.venv
+**/.env
+**/.env.*
+**/__pycache__
+**/*.egg-info
+**/.pytest_cache
+**/.hypothesis
+web/node_modules
+web/dist
+**/*.tsbuildinfo
+samples
+docs
+**/tests
+*.xlsb
+*.xlsx
+*.xls
+*.csv

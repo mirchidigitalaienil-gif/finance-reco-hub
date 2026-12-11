@@ -1,0 +1,36 @@
+#!/bin/bash
+#
+# One screen on every app: is it answering, are its containers healthy, when was it last backed up.
+#   ~/apps/status
+#
+set -uo pipefail
+APPS="$HOME/apps"
+
+age() {  # "3h ago" for the newest file matching a pattern, or "none"
+  local f; f=$(ls -t $1 2>/dev/null | head -1)
+  [ -z "$f" ] && { echo "none"; return; }
+  local h=$(( ( $(date +%s) - $(stat -c %Y "$f") ) / 3600 ))
+  if [ $h -lt 48 ]; then echo "${h}h ago"; else echo "$((h / 24))d ago"; fi
+}
+
+check() {  # name, url, compose project, newest-backup pattern
+  local code; code=$(curl -sk -m5 -o /dev/null -w '%{http_code}' "$2")
+  local up healthy
+  up=$(docker ps -q --filter "label=com.docker.compose.project=$3" | wc -l)
+  healthy=$(docker ps -q --filter "label=com.docker.compose.project=$3" --filter health=unhealthy | wc -l)
+  local state="answering ($code)"
+  [[ "$code" =~ ^(000|5) ]] && state="DOWN ($code)"
+  [ "$healthy" -gt 0 ] && state="$state, $healthy UNHEALTHY container(s)"
+  printf '%-20s %-28s %-24s %-12s %s\n' "$1" "$2" "$state" "$up running" "$4"
+}
+
+printf '%-20s %-28s %-24s %-12s %s\n' APP ADDRESS STATE CONTAINERS "LAST BACKUP"
+check finance-reco-hub "http://10.158.204.57:8084" reco-hub "$(age "$APPS/backups/finance-reco-hub/reco-hub-2*.dump")"
+check gaana-analytics  "http://10.158.204.57:8082" gaana-analytics "$(age "$APPS/backups/gaana-analytics/gaana-analytics-files-*")"
+check it-helpdesk      "http://10.158.204.57:8083" enil-it-helpdesk \
+  "$(systemctl show it-helpdesk-backup.service -p ExecMainExitTimestamp --value | cut -c5-20) (own job, status $(systemctl show it-helpdesk-backup.service -p Result --value))"
+check times-soundvault "https://10.158.204.57:8081" soundvault "$(age "$APPS/backups/times-soundvault/soundvault-2*.dump")"
+
+echo
+echo "Disk: $(df -h / | awk 'NR==2 {print $3 " used of " $2 ", " $4 " free"}')    Backups: $(du -sh "$APPS/backups/" 2>/dev/null | cut -f1)"
+tail -n 3 "$APPS/backups/backup.log" 2>/dev/null | sed 's/^/Last backup run: /'
