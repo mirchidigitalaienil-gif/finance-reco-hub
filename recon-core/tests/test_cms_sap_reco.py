@@ -159,6 +159,40 @@ def test_period_view_flags_real_variance_and_is_in_workbook(tmp_path):
     assert "Location_Period_Summary" in load_workbook(core.write_excel(r, tmp_path / "o.xlsx")).sheetnames
 
 
+def test_cms_clean_location_column_is_preferred(tmp_path):
+    head = CMS_HEAD
+    r1 = dict.fromkeys(head)
+    r1.update(entry_id="E1", entry_amount=10, debit_credit_flag="C", value_date="11/15/2026",
+              pickup_location="Calcutta", Location="Kolkata", number_of_instruments=1)
+    r2 = dict.fromkeys(head)
+    r2.update(entry_id="E2", entry_amount=5, debit_credit_flag="C", value_date="11/15/2026",
+              pickup_location="Pune (MICR) MAH", Location=None, number_of_instruments=1)
+    (tmp_path / "s").mkdir()
+    (tmp_path / "c").mkdir()
+    write(tmp_path / "s" / "sap.xlsx", SAP_HEAD, [sap_row("11/15/2026", 10, "HDFC CMS KOLKATA"),
+                                                  sap_row("11/15/2026", 5, "HDFC CMS PUNE")])
+    write(tmp_path / "c" / "cms.xlsx", head, [[r[h] for h in head] for r in (r1, r2)])
+    r = sap.run_folders(tmp_path / "s", tmp_path / "c", core.RecoConfig(date_order="auto"))
+    assert (r.summary["Status"] == "Matched").all()
+    assert set(r.cms["raw_location"]) == {"Kolkata", "Pune (MICR) MAH"}
+
+
+def test_sap_amount_header_and_one_workbook_for_both_sides(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SAP GL DUMP"
+    ws.append([h if h != "Amount in Local Currency" else "Amount" for h in SAP_HEAD])
+    ws.append(sap_row("11/15/2026", 10, "HDFC CMS PUNE"))
+    c = wb.create_sheet("STATEMENT")
+    c.append(CMS_HEAD)
+    c.append(cms_row("11/15/2026", "Pune", 10))
+    for side in ("s", "c"):
+        (tmp_path / side).mkdir()
+        wb.save(tmp_path / side / "book.xlsx")
+    r = sap.run_folders(tmp_path / "s", tmp_path / "c", core.RecoConfig(date_order="auto"))
+    assert r.summary["Status"].tolist() == ["Matched"]
+
+
 def test_date_order_parser():
     assert core.parse_date("11/2/2026", "MDY") == "2026-11-02"
     assert core.parse_date("11/2/2026", "DMY") == "2026-02-11"

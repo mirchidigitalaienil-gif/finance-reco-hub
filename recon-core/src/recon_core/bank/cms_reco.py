@@ -42,7 +42,8 @@ CMS_COLUMNS = ["band_id", "entry_id", "type_of_entry", "debit_credit_flag", "ent
                "posting_date", "product_code", "pickup_location", "pickup_point", "pickup_date",
                "deposit_slip_number", "deposit_date", "deposit_amount", "number_of_instruments",
                "deposit_remarks", "instrument_number", "drawee_bank", "clearing_location",
-               "instrument_amount", "instrument_date", "drawer_name", "return_reason_remarks"]
+               "instrument_amount", "instrument_date", "drawer_name", "return_reason_remarks",
+               "Location"]  # optional: a clean city column some teams add next to pickup_location
 
 HEADER_SCAN_ROWS = 60
 FILE_SUFFIXES = {".xlsx", ".xlsm", ".xls", ".csv"}
@@ -302,6 +303,13 @@ def resolve_date_order(config: RecoConfig, *columns) -> str:
     return detect_date_order([v for col in columns for v in col]) or "DMY"
 
 
+def cms_location_values(raw: pd.DataFrame) -> pd.Series:
+    """The optional clean `Location` column when filled, else pickup_location."""
+    if "Location" not in raw:
+        return raw["pickup_location"]
+    return raw["Location"].where(~raw["Location"].map(_blank), raw["pickup_location"])
+
+
 _MANGLED_ID = re.compile(r"^\d(\.\d+)?E\+\d+$", re.I)  # Excel turned an id into 2.61102E+11
 
 
@@ -316,11 +324,12 @@ def normalize_cms(raw: pd.DataFrame, config: RecoConfig | None = None) -> pd.Dat
     out["entry_id_mangled"] = out["entry_id"].map(lambda v: bool(_MANGLED_ID.match(v)))
     out.loc[out["entry_id_mangled"], "entry_id"] = ""  # unusable as a key: never treated as a repeat
     out["number_of_instruments"] = [parse_amount(v) for v in raw["number_of_instruments"]]
-    out["raw_location"] = raw["pickup_location"].map(lambda v: "" if _blank(v) else str(v).strip())
+    places = cms_location_values(raw)
+    out["raw_location"] = places.map(lambda v: "" if _blank(v) else str(v).strip())
     out["raw_dc_flag"] = [f[1] for f in flags]
     out["dc_flag"] = [f[0] for f in flags]
     out["value_date"] = [parse_date(v, order) or INVALID_DATE for v in raw["value_date"]]
-    out["location"] = [normalize_location(v, config.location_aliases) for v in raw["pickup_location"]]
+    out["location"] = [normalize_location(v, config.location_aliases) for v in places]
     entry = [parse_amount(v) for v in raw["entry_amount"]]
     instrument = [parse_amount(v) for v in raw["instrument_amount"]]
     out["entry_amount"] = [0.0 if v is None else v for v in entry]

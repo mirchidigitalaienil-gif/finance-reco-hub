@@ -30,7 +30,15 @@ LINK_COLUMNS = ["Assignment", "Document Header Text", "Reference"]
 
 
 def read_sap_file(path, sheets: list[str] | None = None):
-    return core.read_table(core.Path(path), ["Posting Date", "Amount in Local Currency"], SAP_COLUMNS, {}, sheets)
+    """Amount may be headed 'Amount in Local Currency' (SAP dump) or just 'Amount' (team working file)."""
+    try:
+        return core.read_table(core.Path(path), ["Posting Date", "Amount in Local Currency"], SAP_COLUMNS, {}, sheets)
+    except core.ReadProblem as first:
+        try:
+            return core.read_table(core.Path(path), ["Posting Date", "Amount"], SAP_COLUMNS,
+                                   {"Amount": "Amount in Local Currency"}, sheets)
+        except core.ReadProblem:
+            raise first
 
 
 def clean_place(value) -> str:
@@ -122,8 +130,11 @@ def run_sap_reco(sap_raw: pd.DataFrame, cms_raw: pd.DataFrame, config: RecoConfi
                  auto_alias: bool = True) -> RecoResult:
     config = config or RecoConfig(date_order="auto")
     cms_raw = cms_raw.copy()
-    original_cms_location = cms_raw["pickup_location"].copy()
-    cms_raw["pickup_location"] = cms_raw["pickup_location"].map(clean_place)
+    preferred = core.cms_location_values(cms_raw)  # the clean Location column when the file has one
+    original_cms_location = preferred.copy()
+    cms_raw["pickup_location"] = preferred.map(clean_place)
+    if "Location" in cms_raw:
+        cms_raw["Location"] = None
     locations, how = sap_locations(sap_raw)
 
     aliases = {}
