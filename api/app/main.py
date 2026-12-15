@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.routes import auth, bank, revenue_close, revenue_stage2, revenue_stage3, rules, runs, uploads, users
+from app.routes import auth, bank, cms_reco, revenue_close, revenue_stage2, revenue_stage3, rules, runs, uploads, users
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -44,7 +44,7 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Cache-Control", "no-store")  # finance data stays out of browser caches
         return response
 
-    for router in (auth.router, uploads.router, runs.router, rules.router, bank.router, revenue_stage2.router, revenue_stage3.router,
+    for router in (auth.router, uploads.router, runs.router, rules.router, bank.router, cms_reco.router, revenue_stage2.router, revenue_stage3.router,
                    revenue_close.router, users.router):
         app.include_router(router)
 

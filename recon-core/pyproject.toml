@@ -12,6 +12,10 @@ dependencies = [
     "fastexcel>=0.21",
     "pandera[polars]>=0.34",
     "xlsxwriter>=3.2",
+    # Bank/SAP vs CMS reconciliation (recon_core.bank.cms_reco / sap_reco)
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "xlrd>=2.0.1",
 ]
 
 [project.optional-dependencies]
