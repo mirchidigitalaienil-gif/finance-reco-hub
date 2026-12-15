@@ -537,6 +537,27 @@ def period_summary(summary: pd.DataFrame, side: str = "Bank", tolerance: float =
     return pd.DataFrame(rows, columns=cols)
 
 
+_FLAG_ORDER = {DEBIT: 0, CREDIT: 1}
+
+
+def pivot_view(summary: pd.DataFrame, side: str = "Bank", flags: tuple[str, ...] = (CREDIT,)) -> pd.DataFrame:
+    """Plain Location / Value Date / totals layout (like a pivot table) for the given flags (credits only by default):
+    the location is written once per block, the date once per day (if several flags are asked for, the other flag is
+    a second row for the same day), then a Grand Total row."""
+    cols = ["Location", "Value Date", f"{side} Total", "CMS Total"]
+    summary = summary[summary["Normalized Flag"].isin(flags)]
+    if summary.empty:
+        return pd.DataFrame(columns=cols)
+    ordered = summary.assign(_flag=summary["Normalized Flag"].map(lambda f: _FLAG_ORDER.get(f, 2))) \
+        .sort_values(["Location", "Value Date", "_flag"], kind="stable").reset_index(drop=True)
+    new_loc = ordered["Location"] != ordered["Location"].shift()
+    new_day = new_loc | (ordered["Value Date"] != ordered["Value Date"].shift())
+    out = pd.DataFrame({cols[0]: ordered["Location"].where(new_loc, ""), cols[1]: ordered["Value Date"].where(new_day, ""),
+                        cols[2]: ordered[cols[2]], cols[3]: ordered["CMS Total"]})
+    total = {cols[0]: "Grand Total", cols[1]: "", cols[2]: round(out[cols[2]].sum(), 2), cols[3]: round(out[cols[3]].sum(), 2)}
+    return pd.concat([out, pd.DataFrame([total])], ignore_index=True)
+
+
 def run_reco(bank_raw: pd.DataFrame, cms_raw: pd.DataFrame, config: RecoConfig | None = None,
              file_issues: list[dict] | None = None) -> RecoResult:
     config = config or RecoConfig()
@@ -560,7 +581,9 @@ def write_excel(result: RecoResult, path: str | Path) -> Path:
     from openpyxl.utils import get_column_letter
 
     path = Path(path)
-    sheets = {"Location_Date_Summary": result.summary, "Exceptions_To_Review": result.exceptions}
+    sheets = {"Location_Date_Summary": result.summary,
+              "Summary_View_Credits": pivot_view(result.summary, result.bank_label),
+              "Exceptions_To_Review": result.exceptions}
     if result.period is not None:
         sheets["Location_Period_Summary"] = result.period
     sheets |= {"Diagnostics": result.diagnostics, f"{result.bank_label}_Normalized": result.bank, "CMS_Normalized": result.cms}
@@ -576,4 +599,11 @@ def write_excel(result: RecoResult, path: str | Path) -> Path:
                 longest = max([len(str(column))] + [len(str(v)) for v in frame[column].head(200)])
                 sheet.column_dimensions[get_column_letter(index)].width = min(max(10, longest + 2), 60)
             sheet.auto_filter.ref = sheet.dimensions
+            if name == "Summary_View_Credits":
+                for row in sheet.iter_rows(min_row=2):
+                    for cell in row[2:4]:
+                        cell.number_format = "#,##0.00"
+                    if row[0].value == "Grand Total":
+                        for cell in row:
+                            cell.font = Font(bold=True)
     return path

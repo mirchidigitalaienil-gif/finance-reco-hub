@@ -134,7 +134,7 @@ def test_metadata_rows_and_excel_output(tmp_path):
     from openpyxl import load_workbook
     r = run(tmp_path, [sap_row("11/15/2026", 10)], [cms_row("11/15/2026", "Pune", 10)], pre=4)
     wb = load_workbook(core.write_excel(r, tmp_path / "o.xlsx"))
-    assert wb.sheetnames == ["Location_Date_Summary", "Exceptions_To_Review", "Location_Period_Summary", "Diagnostics",
+    assert wb.sheetnames == ["Location_Date_Summary", "Summary_View_Credits", "Exceptions_To_Review", "Location_Period_Summary", "Diagnostics",
                              "SAP_Normalized",
                              "CMS_Normalized"]
 
@@ -191,6 +191,21 @@ def test_sap_amount_header_and_one_workbook_for_both_sides(tmp_path):
         wb.save(tmp_path / side / "book.xlsx")
     r = sap.run_folders(tmp_path / "s", tmp_path / "c", core.RecoConfig(date_order="auto"))
     assert r.summary["Status"].tolist() == ["Matched"]
+
+
+def test_summary_view_is_credits_only(tmp_path):
+    sap_rows = [sap_row("11/14/2026", 100), sap_row("11/14/2026", -40, "X", pk=50, assignment="Q"),
+                sap_row("11/20/2026", 7, "HDFC CMS GOA", assignment="2")]
+    cms_rows = [cms_row("11/14/2026", "Pune", 100), cms_row("11/14/2026", "Pune", 40, "D", entry="E2"),
+                cms_row("11/20/2026", "Goa", 5, entry="E3"), cms_row("11/20/2026", "Goa", 5, "C", entry="E4")]
+    v = core.pivot_view(run(tmp_path, sap_rows, cms_rows).summary, "SAP")
+    assert list(v.columns) == ["Location", "Value Date", "SAP Total", "CMS Total"]
+    assert v["Location"].tolist() == ["GOA", "PUNE", "Grand Total"]  # one row per credit group, no debit rows
+    assert v.iloc[0]["SAP Total"] == 7 and v.iloc[0]["CMS Total"] == 10
+    last = v.iloc[-1]
+    assert last["SAP Total"] == 107 and last["CMS Total"] == 110  # the 40 debit is left out
+    both = core.pivot_view(run(tmp_path, sap_rows, cms_rows).summary, "SAP", flags=("DEBIT", "CREDIT"))
+    assert both.iloc[-1]["SAP Total"] == 147
 
 
 def test_date_order_parser():

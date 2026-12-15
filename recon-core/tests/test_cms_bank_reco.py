@@ -201,7 +201,7 @@ def test_excel_output_sheets(tmp_path):
     r = run(tmp_path, [bank_row("02-04-2025", "Pune", 10)], [cms_row("02-04-2025", "Pune", 9)])
     out = reco.write_excel(r, tmp_path / "out.xlsx")
     wb = load_workbook(out)
-    assert wb.sheetnames == ["Location_Date_Summary", "Exceptions_To_Review", "Location_Period_Summary", "Diagnostics",
+    assert wb.sheetnames == ["Location_Date_Summary", "Summary_View_Credits", "Exceptions_To_Review", "Location_Period_Summary", "Diagnostics",
                              "Bank_Normalized",
                              "CMS_Normalized"]
     assert [c.value for c in wb["Location_Date_Summary"][1]] == reco.SUMMARY_COLUMNS
