@@ -28,7 +28,7 @@ const groups: { title: string; items: NavItem[]; superAdminOnly?: boolean }[] = 
     items: [
       { to: "/bank", label: "Reconciliations", icon: Banknote, match: (p) => p === "/bank" || p === "/bank/new" || p.startsWith("/bank/runs/") },
       { to: "/bank/register", label: "Open items register", icon: History, match: (p) => p === "/bank/register" },
-      { to: "/bank/cms", label: "Bank/SAP vs CMS reco", icon: ArrowLeftRight, match: (p) => p === "/bank/cms" },
+      { to: "/bank/cms/runs", label: "Bank/SAP vs CMS reco", icon: ArrowLeftRight, match: (p) => p.startsWith("/bank/cms") },
       { to: "/bank/settings", label: "Matching settings", icon: SlidersHorizontal, match: (p) => p === "/bank/settings" },
     ],
   },

@@ -1,6 +1,6 @@
-"""Bank/SAP vs CMS reconciliation API: results come back in the response and nothing is stored."""
+"""Bank/SAP vs CMS reconciliation API: every successful run is saved and can be listed, reopened and downloaded."""
 
-import base64
+import gzip
 import io
 import json
 
@@ -60,10 +60,9 @@ def row_counts():
         db.close()
 
 
-def test_bank_vs_cms_and_nothing_is_stored(login, data_dir):
+def test_bank_vs_cms_and_the_run_is_saved(login, data_dir):
     c = login("maker1")
     before = row_counts()
-    files_before = sorted(p.name for p in data_dir.rglob("*"))
     bank = xlsx(BANK_HEAD, [["02-04-2025", "d", 100, "Credit", "R1", "02-04-2025", "Pune", 0],
                             ["02-04-2025", "d", 50, "Debit", "R2", "02-04-2025", "Pune", 0]])
     cms = cms_file([("02-04-2025", "Pune", 100, "C", "E1"), ("02-04-2025", "Pune", 40, "D", "E2")])
@@ -72,13 +71,76 @@ def test_bank_vs_cms_and_nothing_is_stored(login, data_dir):
     body = r.json()
     assert body["left_label"] == "Bank" and body["counts"] == {"left_rows": 2, "cms_rows": 2, "groups": 2,
                                                                  "period_groups": 2}
+    assert "xlsx_base64" not in body and body["run_id"] and body["created_at"] and body["created_by"] == "Maker1"
+    assert body["cms_files"][0]["name"] == "cms.xlsx" and body["date_from"] == "2025-04-02"
     statuses = {(x["Normalized Flag"], x["Status"]) for x in body["summary"]}
     assert statuses == {("CREDIT", "Matched"), ("DEBIT", "Amount Mismatch")}
-    wb = load_workbook(io.BytesIO(base64.b64decode(body["xlsx_base64"])))
-    assert "Location_Date_Summary" in wb.sheetnames and "Bank_Normalized" in wb.sheetnames
     assert {x["match_key"] for x in body["left_lines"]} == {"2025-04-02|PUNE|CREDIT", "2025-04-02|PUNE|DEBIT"}
-    assert row_counts() == before  # no table gained a row
-    assert sorted(p.name for p in data_dir.rglob("*")) == files_before  # nothing written to the upload store
+    after = row_counts()
+    assert after["cms_runs"] == before["cms_runs"] + 1 and after["audit_log"] == before["audit_log"] + 1
+    (folder,) = data_dir.glob(f"cms_runs/{body['run_id']:06d}-*")
+    assert (folder / "inputs" / "cms" / "cms.xlsx").is_file() and (folder / "inputs" / "other" / "other.xlsx").is_file()
+    with gzip.open(folder / "result.json.gz", "rt") as handle:
+        assert json.load(handle)["counts"] == body["counts"]
+    wb = load_workbook(io.BytesIO((folder / "report.xlsx").read_bytes()))
+    assert "Location_Date_Summary" in wb.sheetnames and "Bank_Normalized" in wb.sheetnames
+
+
+def test_list_open_and_download_saved_runs(login):
+    c = login("maker1")
+    assert c.get("/api/cms-reco/runs").json() == []
+    bank = xlsx(BANK_HEAD, [["02-04-2025", "d", 100, "Credit", "R1", "02-04-2025", "Pune", 0],
+                            ["03-04-2025", "d", 50, "Debit", "R2", "03-04-2025", "Pune", 0]])
+    cms = cms_file([("02-04-2025", "Pune", 100, "C", "E1"), ("03-04-2025", "Pune", 40, "D", "E2")])
+    first = post_run(c, "bank", cms, bank).json()
+    second = post_run(c, "bank", cms, bank).json()
+    rows = c.get("/api/cms-reco/runs").json()
+    assert [r["id"] for r in rows] == [second["run_id"], first["run_id"]]  # newest first
+    one = rows[1]
+    assert one["mode"] == "bank" and one["created_by"] == "Maker1"
+    assert (one["date_from"], one["date_to"]) == ("2025-04-02", "2025-04-03")
+    assert one["counts"]["by_status"] == {"Matched": 1, "Amount Mismatch": 1}
+    assert one["cms_files"][0]["name"] == "cms.xlsx" and len(one["cms_files"][0]["sha256"]) == 64
+    detail = c.get(f"/api/cms-reco/runs/{first['run_id']}").json()
+    assert detail["summary"] == first["summary"] and detail["left_lines"] == first["left_lines"]
+    assert detail["run_id"] == first["run_id"] and detail["created_by"] == "Maker1"
+    xl = c.get(f"/api/cms-reco/runs/{first['run_id']}/excel")
+    assert xl.status_code == 200 and "Bank_vs_CMS_reco" in xl.headers["content-disposition"]
+    assert "Location_Date_Summary" in load_workbook(io.BytesIO(xl.content)).sheetnames
+    assert c.get("/api/cms-reco/runs/9999").status_code == 404
+    assert c.get("/api/cms-reco/runs/9999/excel").status_code == 404
+
+
+def test_checker_can_read_but_not_run(login, client):
+    maker = login("maker1")
+    bank = xlsx(BANK_HEAD, [["02-04-2025", "d", 1, "Credit", "R1", "02-04-2025", "Pune", 0]])
+    run_id = post_run(maker, "bank", cms_file([("02-04-2025", "Pune", 1, "C", "E1")]), bank).json()["run_id"]
+    assert login("checker1").get(f"/api/cms-reco/runs/{run_id}").status_code == 200
+    assert post_run(login("checker1"), "bank", b"x", bank).status_code == 403
+
+
+def test_a_failed_run_saves_nothing(login, data_dir):
+    c = login("maker1")
+    before = row_counts()
+    files_before = sorted(p.name for p in data_dir.rglob("*"))
+    bank = xlsx(BANK_HEAD, [["02-04-2025", "d", 1, "Credit", "R1", "02-04-2025", "Pune", 0]])
+    assert post_run(c, "bank", b"not a spreadsheet", bank).status_code == 422
+    assert row_counts() == before and sorted(p.name for p in data_dir.rglob("*")) == files_before
+
+
+def test_a_failed_save_leaves_no_row_or_folder(login, data_dir, monkeypatch):
+    c = login("maker1")
+    before = row_counts()
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("app.services.cms_reco.shutil.copytree", boom)
+    bank = xlsx(BANK_HEAD, [["02-04-2025", "d", 1, "Credit", "R1", "02-04-2025", "Pune", 0]])
+    folders_before = set(data_dir.glob("cms_runs/*"))
+    with pytest.raises(OSError):
+        post_run(c, "bank", cms_file([("02-04-2025", "Pune", 1, "C", "E1")]), bank)
+    assert row_counts() == before and set(data_dir.glob("cms_runs/*")) == folders_before
 
 
 def test_temp_directory_is_removed(login, monkeypatch):

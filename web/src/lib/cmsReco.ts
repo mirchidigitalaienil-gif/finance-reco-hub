@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-/** Bank / SAP vs CMS reconciliation. Everything is computed per request: the server stores nothing. */
+/** Bank / SAP vs CMS reconciliation. Every successful run is saved on the server and can be reopened. */
 export type Mode = "bank" | "sap";
 
 export type Defaults = {
@@ -43,8 +43,32 @@ export type RecoResult = {
   diagnostics: { Section: string; Item: string; Detail: string }[];
   left_lines: Line[];
   cms_lines: Line[];
-  xlsx_base64: string;
   xlsx_name: string;
+  run_id: number;
+  created_at: string;
+  /** Present when the run is reopened from the saved list. */
+  created_by?: string;
+  date_from?: string | null;
+  date_to?: string | null;
+  cms_files?: SavedFile[];
+  other_files?: SavedFile[];
+};
+
+export type SavedFile = { name: string; size: number; sha256: string };
+
+/** One row of the saved runs list. */
+export type CmsRunItem = {
+  id: number;
+  mode: Mode;
+  left_label: string;
+  date_from: string | null;
+  date_to: string | null;
+  counts: RecoResult["counts"] & { by_status: Record<string, number> };
+  warnings: string[];
+  cms_files: SavedFile[];
+  other_files: SavedFile[];
+  created_at: string;
+  created_by: string;
 };
 
 const STORAGE = "cmsreco.rules.v1";
@@ -113,17 +137,21 @@ export function runReco(mode: Mode, cms: File[], other: File[], rules: Rules) {
   return api<RecoResult>("/api/cms-reco/run", { method: "POST", body: form });
 }
 
-/** The Excel report arrives inside the response; this saves it from memory without any server round trip. */
-export function downloadReport(result: RecoResult) {
-  const bytes = Uint8Array.from(atob(result.xlsx_base64), (c) => c.charCodeAt(0));
-  const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
+export const fetchRuns = () => api<CmsRunItem[]>("/api/cms-reco/runs");
+export const fetchRun = (id: number) => api<RecoResult>(`/api/cms-reco/runs/${id}`);
+
+/** The saved run's Excel report, straight from the server. */
+export function downloadReport(result: Pick<RecoResult, "run_id">) {
   const a = document.createElement("a");
-  a.href = url;
-  a.download = result.xlsx_name;
+  a.href = `/api/cms-reco/runs/${result.run_id}/excel`;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** "2 Nov 2026" from an ISO date. */
+export const shortDate = (iso: string | null | undefined) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+export const modeLabel = (mode: Mode) => (mode === "bank" ? "CMS vs Bank statement" : "CMS vs SAP GL");
 
 export const money = (n: unknown) =>
   typeof n === "number" ? n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";

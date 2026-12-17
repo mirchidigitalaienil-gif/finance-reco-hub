@@ -8,6 +8,7 @@ import { api, type Run, type RunListItem } from "../lib/api";
 import { monthName, type BankRun, type BankRunListItem } from "../lib/bank";
 import { monthLabel, number } from "../lib/format";
 import { shortMonth, type CloseListItem } from "../lib/close";
+import { fetchRuns, modeLabel } from "../lib/cmsReco";
 import type { Stage2RunListItem } from "../lib/stage2";
 import type { Stage3RunListItem } from "../lib/stage3";
 
@@ -195,6 +196,8 @@ export function Home() {
   const firstName = user.display_name.replace(/\s*\(.*\)$/, "").split(" ")[0];
   const latestClose = closes.data?.[0];
   const latestBank = bank.data?.[0];
+  const cmsRuns = useQuery({ queryKey: ["cms-runs"], queryFn: fetchRuns });
+  const latestCms = cmsRuns.data?.[0];
   const maker = can(user, "maker");
 
   return (
@@ -245,8 +248,10 @@ export function Home() {
             <span className="flex flex-wrap items-center justify-between gap-2"><span>Latest: <b className="font-medium">{latestBank.account} · {monthName(latestBank.month)}</b></span><StateBadge state={latestBank.state} /></span>
           ) : <span className="text-slate-500">{bank.isLoading ? "Loading…" : "No reconciliations yet."}</span>} />
         <ModuleCard icon={ArrowLeftRight} title="Bank/SAP vs CMS reconciliation" description="CMS collections against the bank statement or the SAP GL, by value date, location and debit/credit, with an Excel summary."
-          href="/bank/cms" newHref="/bank/cms" newLabel="New CMS reco" allLabel=""
-          latest={<span className="text-slate-500">Files are compared on the spot; nothing is saved.</span>} />
+          href="/bank/cms/runs" newHref={maker ? "/bank/cms" : undefined} newLabel="New CMS reco"
+          latest={latestCms ? (
+            <span>Latest: <b className="font-medium">#{latestCms.id} · {modeLabel(latestCms.mode)}</b></span>
+          ) : <span className="text-slate-500">{cmsRuns.isLoading ? "Loading…" : "No CMS reconciliations yet."}</span>} />
       </div>
     </div>
   );

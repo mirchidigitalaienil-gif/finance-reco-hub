@@ -505,3 +505,23 @@ class RevenueClose(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------- Bank/SAP vs CMS reconciliation: saved runs ----------
+class CmsRun(Base):
+    """One saved CMS comparison. Metadata lives here; the input files, the full result and the Excel report are kept
+    in DATA_DIR/<folder> (see services/cms_reco.py)."""
+
+    __tablename__ = "cms_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str] = mapped_column(String(8))  # "bank" (CMS vs bank statement) or "sap" (CMS vs SAP GL)
+    folder: Mapped[str] = mapped_column(String(64))  # relative to DATA_DIR, e.g. "cms_runs/000012"
+    date_from: Mapped[str | None] = mapped_column(String(10))  # first / last value date in the result (ISO)
+    date_to: Mapped[str | None] = mapped_column(String(10))
+    counts: Mapped[dict] = mapped_column(JSONType)  # rows, groups and the groups per status
+    warnings: Mapped[list] = mapped_column(JSONType, default=list)
+    config: Mapped[dict] = mapped_column(JSONType)  # the mapping rules the run used
+    cms_files: Mapped[list] = mapped_column(JSONType)  # [{name, size, sha256}]
+    other_files: Mapped[list] = mapped_column(JSONType)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

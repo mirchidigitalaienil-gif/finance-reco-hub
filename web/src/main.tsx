@@ -8,6 +8,8 @@ import { Layout } from "./components/Layout";
 import { ToastProvider } from "./components/toast";
 import "./index.css";
 import { CmsRecoPage } from "./pages/cmsreco/CmsRecoPage";
+import { CmsRunPage } from "./pages/cmsreco/CmsRunPage";
+import { CmsRuns } from "./pages/cmsreco/CmsRuns";
 import { BankNew } from "./pages/bank/BankNew";
 import { BankRegister } from "./pages/bank/BankRegister";
 import { BankRunPage } from "./pages/bank/BankRun";
@@ -68,6 +70,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="bank/register" element={<BankRegister />} />
               <Route path="bank/settings" element={<BankSettingsPage />} />
               <Route path="bank/cms" element={<CmsRecoPage />} />
+              <Route path="bank/cms/runs" element={<CmsRuns />} />
+              <Route path="bank/cms/runs/:id" element={<CmsRunPage />} />
               <Route path="admin/users" element={<UsersPage />} />
               <Route path={CHANGE_PASSWORD.slice(1)} element={<ChangePassword />} />
               <Route path="*" element={<NotFound />} />
