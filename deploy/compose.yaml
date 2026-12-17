@@ -16,7 +16,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in ~/reco-hub/.env}
       TZ: Asia/Kolkata
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # DB_DIR in ~/reco-hub/.env puts the database in a folder on the server (e.g. ~/reco-hub/db);
+      # left unset it stays in the Docker volume reco-hub_db-data.
+      - ${DB_DIR:-db-data}:/var/lib/postgresql/data
     networks: [internal]  # no port on the host: only the app reaches the database
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U reco_hub -d reco_hub"]

@@ -8,7 +8,7 @@ other apps on that server (Gaana Analytics 8082, IT helpdesk 8083, SoundVault 80
 browser --http:8084--> app container (uvicorn, 2 workers: API + built screens, read-only filesystem)
                           |  private Docker network, no host port
                           v
-                       db container (PostgreSQL 17, volume reco-hub_db-data)
+                       db container (PostgreSQL 17, files in ~/reco-hub/db)
 uploads: ~/reco-hub/uploads (bind mount)     backups: ~/reco-hub/backups (nightly, 14 days)
 ```
 
@@ -20,7 +20,24 @@ uploads: ~/reco-hub/uploads (bind mount)     backups: ~/reco-hub/backups (nightl
 | `~/reco-hub/release/` | The deployed code (the commit is in `release/RELEASE`); `release.old/` is the one before |
 | `~/reco-hub/uploads/` | Every file uploaded to the Hub |
 | `~/reco-hub/backups/` | Nightly database dump + uploads archive |
-| Docker volume `reco-hub_db-data` | The database |
+| `~/reco-hub/db/` | The database files (set by `DB_DIR` in `.env`; owned by the postgres user inside Docker, so `ls` may be denied) |
+| `~/reco-hub/incoming/` | Where new release tars are uploaded before they are unpacked into `release/` |
+| Docker volume `reco-hub_db-data` | The database before it was moved to `~/reco-hub/db`; kept untouched as a fallback |
+
+## Moving the database from the Docker volume to ~/reco-hub/db
+
+One-off, about five minutes of downtime. Back up first (`~/apps/backup-all` or `~/reco-hub/release/deploy/backup.sh`).
+The old volume is only read, never deleted, so going back is just removing `DB_DIR` from `.env`.
+
+```bash
+cd ~/reco-hub && mkdir -p db incoming
+C="docker compose -p reco-hub --env-file $HOME/reco-hub/.env -f $HOME/reco-hub/release/deploy/compose.yaml"
+$C stop app db
+docker run --rm -v reco-hub_db-data:/from:ro -v $HOME/reco-hub/db:/to postgres:17-alpine \
+  sh -c 'test -f /from/PG_VERSION && test -z "$(ls -A /to)" && cp -a /from/. /to/ && chown -R 70:70 /to && echo copied'
+echo "DB_DIR=$HOME/reco-hub/db" >> ~/reco-hub/.env
+$C up -d
+```
 
 ## Deploy a new version (from the Mac)
 
