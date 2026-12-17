@@ -1,4 +1,4 @@
-import { Banknote, BookCopy, CalendarCheck, FileBarChart2, FileStack, History, House, KeyRound, ListFilter, LogOut, Menu, Scale, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Banknote, BookCopy, CalendarCheck, FileBarChart2, FileStack, History, House, KeyRound, ListFilter, LogOut, Menu, Scale, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
@@ -28,6 +28,7 @@ const groups: { title: string; items: NavItem[]; superAdminOnly?: boolean }[] = 
     items: [
       { to: "/bank", label: "Reconciliations", icon: Banknote, match: (p) => p === "/bank" || p === "/bank/new" || p.startsWith("/bank/runs/") },
       { to: "/bank/register", label: "Open items register", icon: History, match: (p) => p === "/bank/register" },
+      { to: "/bank/cms", label: "Bank/SAP vs CMS reco", icon: ArrowLeftRight, match: (p) => p === "/bank/cms" },
       { to: "/bank/settings", label: "Matching settings", icon: SlidersHorizontal, match: (p) => p === "/bank/settings" },
     ],
   },

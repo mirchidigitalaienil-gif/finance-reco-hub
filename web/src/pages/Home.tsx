@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Banknote, CalendarCheck, CheckCircle2, Clock3, FileBarChart2, FileStack, History, ListChecks, Plus, Scale, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Banknote, CalendarCheck, CheckCircle2, Clock3, FileBarChart2, FileStack, History, ListChecks, Plus, Scale, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { can, useUser } from "../auth";
@@ -143,7 +143,7 @@ function tasksFor(user: ReturnType<typeof useUser>, revenue: Run[], bank: BankRu
   return tasks.sort((a, b) => order[a.tone] - order[b.tone]);
 }
 
-function ModuleCard({ icon: Icon, title, description, href, newHref, newLabel, latest }: {
+function ModuleCard({ icon: Icon, title, description, href, newHref, newLabel, latest, allLabel = "All reconciliations" }: {
   icon: LucideIcon;
   title: string;
   description: string;
@@ -151,6 +151,8 @@ function ModuleCard({ icon: Icon, title, description, href, newHref, newLabel, l
   newHref?: string;
   newLabel: string;
   latest: ReactNode;
+  /** Empty string hides the list button (a module with nothing saved to list). */
+  allLabel?: string;
 }) {
   return (
     <Card className="flex flex-col p-5">
@@ -163,7 +165,7 @@ function ModuleCard({ icon: Icon, title, description, href, newHref, newLabel, l
       </div>
       <div className="mt-4 flex-1 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">{latest}</div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <LinkButton to={href} variant="secondary">All reconciliations</LinkButton>
+        {allLabel && <LinkButton to={href} variant="secondary">{allLabel}</LinkButton>}
         {newHref && <LinkButton to={newHref}><Plus size={16} /> {newLabel}</LinkButton>}
       </div>
     </Card>
@@ -231,7 +233,7 @@ export function Home() {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <ModuleCard icon={FileBarChart2} title="Revenue reconciliation" description="Each month in one place: OBR vs EMSIS, EMSIS vs SAP, then the manual entries and the final revenue file. One sign-off per month."
           href="/revenue/close" newHref={maker ? "/revenue/close" : undefined} newLabel="Start a month"
           latest={latestClose ? (
@@ -242,6 +244,9 @@ export function Home() {
           latest={latestBank ? (
             <span className="flex flex-wrap items-center justify-between gap-2"><span>Latest: <b className="font-medium">{latestBank.account} · {monthName(latestBank.month)}</b></span><StateBadge state={latestBank.state} /></span>
           ) : <span className="text-slate-500">{bank.isLoading ? "Loading…" : "No reconciliations yet."}</span>} />
+        <ModuleCard icon={ArrowLeftRight} title="Bank/SAP vs CMS reconciliation" description="CMS collections against the bank statement or the SAP GL, by value date, location and debit/credit, with an Excel summary."
+          href="/bank/cms" newHref="/bank/cms" newLabel="New CMS reco" allLabel=""
+          latest={<span className="text-slate-500">Files are compared on the spot; nothing is saved.</span>} />
       </div>
     </div>
   );

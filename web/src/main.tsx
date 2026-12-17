@@ -7,6 +7,7 @@ import { CHANGE_PASSWORD, RequireLogin } from "./auth";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./components/toast";
 import "./index.css";
+import { CmsRecoPage } from "./pages/cmsreco/CmsRecoPage";
 import { BankNew } from "./pages/bank/BankNew";
 import { BankRegister } from "./pages/bank/BankRegister";
 import { BankRunPage } from "./pages/bank/BankRun";
@@ -66,6 +67,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="bank/runs/:id" element={<BankRunPage />} />
               <Route path="bank/register" element={<BankRegister />} />
               <Route path="bank/settings" element={<BankSettingsPage />} />
+              <Route path="bank/cms" element={<CmsRecoPage />} />
               <Route path="admin/users" element={<UsersPage />} />
               <Route path={CHANGE_PASSWORD.slice(1)} element={<ChangePassword />} />
               <Route path="*" element={<NotFound />} />
